@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 名片辨識與欄位擷取系統</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Inter 與 Noto Sans TC 字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans min-h-screen flex flex-col antialiased">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <!-- 名片圖示 SVG -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <circle cx="9" cy="11" r="2" />
+            <path d="M6 15.5c.8-1.5 2-2 3-2s2.2.5 3 2" />
+            <path d="M14 10h4M14 13h4" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">AI 名片辨識與欄位擷取</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">自動辨識名片文字、智慧分類欄位並支援多格式匯出</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- 名片簿按鈕 -->
+        <button id="toggleBookBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+          </svg>
+          <span>名片簿</span>
+          <span id="savedCountBadge" class="inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-700">0</span>
+        </button>
+
+        <!-- 設定按鈕（供本機下載後輸入自訂 API Key） -->
+        <button id="openSettingsBtn" type="button" title="API 設定" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主要內容區 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 左欄：影像上傳、拍照與預覽 (5 欄) -->
+      <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-indigo-50 text-indigo-600 text-xs font-bold flex items-center justify-center">1</span>
+            上傳或拍攝名片
+          </h2>
+          <button id="clearBtn" type="button" class="text-xs font-medium text-slate-500 hover:text-rose-600 transition px-2 py-1 rounded-lg hover:bg-rose-50">
+            清除重來
+          </button>
+        </div>
+
+        <!-- 拖放與預覽區域 -->
+        <div id="dropZone" class="relative border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-2xl bg-slate-50/70 transition-colors p-4 min-h-[240px] flex flex-col items-center justify-center text-center cursor-pointer overflow-hidden">
+          <!-- 尚未上傳時的提示 -->
+          <div id="uploadPlaceholder" class="space-y-3 py-6">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <div>
+              <p class="text-sm font-semibold text-slate-700">點擊選擇圖片或將名片拖放至此</p>
+              <p class="text-xs text-slate-500 mt-1">支援 JPG、PNG、WebP（建議光線充足、字體清晰）</p>
+            </div>
+          </div>
+
+          <!-- 圖片預覽 -->
+          <img id="previewImg" alt="名片預覽" class="hidden max-w-full max-h-[340px] rounded-xl object-contain shadow-sm" />
+
+          <!-- 辨識中的遮罩動畫 -->
+          <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 rounded-2xl">
+            <div class="w-10 h-10 border-4 border-white/30 border-t-white rounded-full animate-spin mb-3"></div>
+            <p class="text-sm font-semibold">AI 正在辨識名片文字...</p>
+            <p class="text-xs text-slate-200 mt-1">自動區分姓名、職稱與聯絡方式</p>
+          </div>
+        </div>
+
+        <!-- 隱藏的檔案輸入框（一般選擇 & 手機直接拍照） -->
+        <input type="file" id="fileInput" accept="image/*" class="hidden" />
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" />
+
+        <!-- 操作按鈕列 -->
+        <div class="grid grid-cols-2 gap-3">
+          <button id="selectFileBtn" type="button" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition shadow-xs">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <polyline points="21 15 16 10 5 21" />
+            </svg>
+            選擇相簿圖片
+          </button>
+          <button id="takePhotoBtn" type="button" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition shadow-xs">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+            開啟相機拍攝
+          </button>
+        </div>
+
+        <!-- 主要辨識按鈕 -->
+        <button id="analyzeBtn" type="button" disabled class="w-full py-3.5 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+          </svg>
+          <span>開始 AI 辨識名片</span>
+        </button>
+
+        <!-- 狀態訊息區 -->
+        <div id="statusBox" class="hidden rounded-xl p-3 text-xs sm:text-sm font-medium"></div>
+      </section>
+
+      <!-- 右欄：辨識結果與欄位編輯區 (7 欄) -->
+      <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-indigo-50 text-indigo-600 text-xs font-bold flex items-center justify-center">2</span>
+            辨識結果與欄位分類（可直接編輯）
+          </h2>
+          <button id="saveToBookBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+            儲存至名片簿
+          </button>
+        </div>
+
+        <!-- 欄位表單 -->
+        <form id="cardForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- 姓名 -->
+            <div>
+              <label for="f_name" class="block text-xs font-semibold text-slate-600 mb-1.5">姓名 (Name)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_name" placeholder="例如：王小明" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_name" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 英文姓名 -->
+            <div>
+              <label for="f_englishName" class="block text-xs font-semibold text-slate-600 mb-1.5">英文姓名 (English Name)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_englishName" placeholder="例如：David Wang" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_englishName" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 公司 / 單位名稱 -->
+            <div>
+              <label for="f_company" class="block text-xs font-semibold text-slate-600 mb-1.5">公司 / 機構名稱 (Company)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_company" placeholder="例如：未來科技股份有限公司" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_company" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 部門 -->
+            <div>
+              <label for="f_department" class="block text-xs font-semibold text-slate-600 mb-1.5">部門 (Department)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_department" placeholder="例如：產品研發部" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_department" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 職稱 -->
+            <div>
+              <label for="f_title" class="block text-xs font-semibold text-slate-600 mb-1.5">職稱 (Title)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_title" placeholder="例如：資深產品經理" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_title" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 電子郵件 -->
+            <div>
+              <label for="f_email" class="block text-xs font-semibold text-slate-600 mb-1.5">電子郵件 (Email)</label>
+              <div class="relative flex items-center">
+                <input type="email" id="f_email" placeholder="example@company.com" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_email" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 手機 -->
+            <div>
+              <label for="f_mobile" class="block text-xs font-semibold text-slate-600 mb-1.5">手機號碼 (Mobile)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_mobile" placeholder="0912-345-678" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_mobile" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 公司電話 -->
+            <div>
+              <label for="f_phone" class="block text-xs font-semibold text-slate-600 mb-1.5">公司電話 (Phone)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_phone" placeholder="(02) 2345-6789 #101" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_phone" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 傳真 -->
+            <div>
+              <label for="f_fax" class="block text-xs font-semibold text-slate-600 mb-1.5">傳真 (Fax)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_fax" placeholder="(02) 2345-6780" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_fax" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- 網站 / 社群 -->
+            <div>
+              <label for="f_website" class="block text-xs font-semibold text-slate-600 mb-1.5">網站 / 社群連結 (Website)</label>
+              <div class="relative flex items-center">
+                <input type="text" id="f_website" placeholder="https://www.company.com" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+                <button type="button" data-copy="f_website" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 地址（滿版） -->
+          <div>
+            <label for="f_address" class="block text-xs font-semibold text-slate-600 mb-1.5">地址 (Address)</label>
+            <div class="relative flex items-center">
+              <input type="text" id="f_address" placeholder="例如：台北市信義區松仁路 100 號 10 樓" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+              <button type="button" data-copy="f_address" title="複製欄位" class="copy-field-btn absolute right-2 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 備註 / 其他資訊（滿版） -->
+          <div>
+            <label for="f_notes" class="block text-xs font-semibold text-slate-600 mb-1.5">其他資訊 / 備註 (統編、LINE ID、標語等)</label>
+            <textarea id="f_notes" rows="2" placeholder="名片上的其他補充資訊..." class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition"></textarea>
+          </div>
+        </form>
+
+        <!-- 單筆匯出工具列 -->
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-2.5">
+          <button id="exportVcfBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><line x1="20" y1="8" x2="20" y2="14" /><line x1="23" y1="11" x2="17" y2="11" /></svg>
+            匯出聯絡人 (.vcf)
+          </button>
+          <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="8" y1="13" x2="16" y2="13" /><line x1="8" y1="17" x2="16" y2="17" /></svg>
+            匯出 CSV
+          </button>
+          <button id="copyJsonBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></svg>
+            複製 JSON
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- 名片簿區塊（預設收合，點擊上方按鈕或儲存後可展開檢視） -->
+    <section id="cardBookSection" class="hidden mt-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">已儲存的名片簿</h2>
+          <p class="text-xs text-slate-500 mt-0.5">資料暫存於您的瀏覽器本機，可批次匯出成 Excel 相容的 CSV 檔</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="exportAllCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition">
+            匯出全部 CSV
+          </button>
+          <button id="closeBookBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs sm:text-sm font-semibold transition">
+            收合
+          </button>
+        </div>
+      </div>
+
+      <div id="savedCardsList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- 由 JS 動態渲染 -->
+      </div>
+    </section>
+  </main>
+
+  <!-- API 設定對話框 (供下載至本機獨立執行時使用) -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">API 進階設定</h3>
+        <button id="closeSettingsBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        在預覽環境中執行時無須填寫金鑰即可直接使用。若您將此 HTML 檔案下載至本機瀏覽器開啟，請於下方填入您的 Gemini API Key（將僅儲存於本機瀏覽器中）。
+      </p>
+      <div>
+        <label for="customApiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1.5">自訂 Gemini API Key（選填）</label>
+        <input type="password" id="customApiKeyInput" placeholder="留空則使用預覽環境預設金鑰" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="saveSettingsBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition">
+          儲存設定
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量級通知訊息 (Toast) -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+    通知訊息
+  </div>
+
+  <script>
+    /**
+     * AI 名片辨識與欄位擷取系統
+     * 使用 Gemini 3 Flash Vision 搭配 JSON Structured Output 自動擷取與分類名片欄位
+     */
+
+    // DOM 元素參照
+    const dropZone = document.getElementById('dropZone');
+    const uploadPlaceholder = document.getElementById('uploadPlaceholder');
+    const previewImg = document.getElementById('previewImg');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const fileInput = document.getElementById('fileInput');
+    const cameraInput = document.getElementById('cameraInput');
+    const selectFileBtn = document.getElementById('selectFileBtn');
+    const takePhotoBtn = document.getElementById('takePhotoBtn');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const statusBox = document.getElementById('statusBox');
+
+    const saveToBookBtn = document.getElementById('saveToBookBtn');
+    const exportVcfBtn = document.getElementById('exportVcfBtn');
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+    const copyJsonBtn = document.getElementById('copyJsonBtn');
+
+    const toggleBookBtn = document.getElementById('toggleBookBtn');
+    const closeBookBtn = document.getElementById('closeBookBtn');
+    const cardBookSection = document.getElementById('cardBookSection');
+    const savedCardsList = document.getElementById('savedCardsList');
+    const savedCountBadge = document.getElementById('savedCountBadge');
+    const exportAllCsvBtn = document.getElementById('exportAllCsvBtn');
+
+    const openSettingsBtn = document.getElementById('openSettingsBtn');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+    const settingsModal = document.getElementById('settingsModal');
+    const customApiKeyInput = document.getElementById('customApiKeyInput');
+    const toastEl = document.getElementById('toast');
+
+    // 表單欄位對照表
+    const fieldIds = [
+      'name', 'englishName', 'company', 'department', 'title',
+      'email', 'mobile', 'phone', 'fax', 'website', 'address', 'notes'
+    ];
+    const fields = {};
+    fieldIds.forEach(id => {
+      fields[id] = document.getElementById('f_' + id);
+    });
+
+    // 應用程式狀態
+    let currentBase64 = '';
+    let currentMimeType = 'image/jpeg';
+    let savedCards = [];
+    let toastTimer = null;
+
+    // 儲存鍵值
+    const STORAGE_KEY_CARDS = 'ai_business_cards_v1';
+    const STORAGE_KEY_API = 'ai_business_cards_custom_api_key';
+
+    // 初始化
+    function init() {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY_CARDS);
+        if (stored) savedCards = JSON.parse(stored);
+      } catch (e) {
+        savedCards = [];
+      }
+
+      try {
+        const savedKey = localStorage.getItem(STORAGE_KEY_API);
+        if (savedKey) customApiKeyInput.value = savedKey;
+      } catch (e) {
+        // 忽略無痕模式或儲存限制
+      }
+
+      renderSavedCards();
+    }
+
+    // 顯示 Toast 提示訊息（取代 alert）
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.remove('opacity-0', 'pointer-events-none');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.add('opacity-0', 'pointer-events-none');
+      }, 2500);
+    }
+
+    // 顯示狀態列訊息
+    function setStatus(message, type = 'info') {
+      if (!message) {
+        statusBox.classList.add('hidden');
+        return;
+      }
+      statusBox.textContent = message;
+      statusBox.className = 'rounded-xl p-3 text-xs sm:text-sm font-medium ';
+      if (type === 'error') {
+        statusBox.className += 'bg-rose-50 text-rose-700 border border-rose-200';
+      } else if (type === 'success') {
+        statusBox.className += 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+      } else {
+        statusBox.className += 'bg-indigo-50 text-indigo-700 border border-indigo-200';
+      }
+      statusBox.classList.remove('hidden');
+    }
+
+    // 安全的剪貼簿複製（使用 document.execCommand 相容 iframe 環境）
+    function copyTextToClipboard(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製到剪貼簿');
+      } catch (err) {
+        showToast('複製失敗，請手動選取複製');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    // 壓縮與縮放圖片，加快上傳速度並維持高辨識率
+    function processImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        setStatus('請選擇有效的圖片檔案（JPG、PNG、WebP）。', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1600;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          currentMimeType = 'image/jpeg';
+          currentBase64 = compressedDataUrl.split(',')[1];
+
+          previewImg.src = compressedDataUrl;
+          previewImg.classList.remove('hidden');
+          uploadPlaceholder.classList.add('hidden');
+          analyzeBtn.disabled = false;
+          setStatus('名片圖片已載入，點擊「開始 AI 辨識名片」即可自動擷取欄位。', 'info');
+        };
+        img.onerror = () => {
+          setStatus('圖片讀取失敗，請更換一張圖片重試。', 'error');
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // 具備指數退避重試機制的 Gemini API 呼叫
+    async function fetchWithBackoff(url, options, maxRetries = 5) {
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(url, options);
+          if (response.ok) {
+            return await response.json();
+          }
+          // 429 或 5xx 錯誤時進行重試
+          if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            delay *= 2;
+            continue;
+          }
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.error?.message || `HTTP 錯誤 ${response.status}`);
+        } catch (err) {
+          if (attempt < maxRetries && err.name === 'TypeError') {
+            await new Promise(resolve => setTimeout(resolve, delay));
+            delay *= 2;
+            continue;
+          }
+          throw err;
+        }
+      }
+    }
+
+    // 執行 AI 名片辨識
+    async function analyzeBusinessCard() {
+      if (!currentBase64) {
+        setStatus('請先上傳或拍攝名片照片。', 'error');
+        return;
+      }
+
+      analyzeBtn.disabled = true;
+      loadingOverlay.classList.remove('hidden');
+      setStatus('正在透過 AI 視覺模型解析名片文字與欄位...', 'info');
+
+      // 預設為空字串以讓預覽環境自動注入金鑰；若有自訂本機金鑰則優先使用
+      const apiKey = customApiKeyInput.value.trim() || '';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const prompt = `你是一位專業的名片辨識與資料整理助理。請仔細辨識圖片中名片上的所有文字（包含繁體中文、簡體中文、英文、日文等），並精準分類至指定的 JSON 欄位中。
+規則：
+1. 若某欄位在名片上沒有出現，請回傳空字串 ""，切勿自行捏造資料。
+2. 若同時有中文名與英文名，中文名放 name，英文名放 englishName；若只有英文名則放 name。
+3. 電話號碼請保留區碼與分機（若有）；手機號碼請歸類到 mobile。
+4. 統一編號、LINE ID、社群帳號名稱或公司簡介標語等無法歸類的資訊，請整理後放入 notes。`;
+
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: currentMimeType,
+                  data: currentBase64
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING', description: '主要姓名（中文或原名）' },
+              englishName: { type: 'STRING', description: '英文姓名' },
+              title: { type: 'STRING', description: '職稱' },
+              company: { type: 'STRING', description: '公司或機構名稱' },
+              department: { type: 'STRING', description: '部門名稱' },
+              phone: { type: 'STRING', description: '公司電話（含區碼與分機）' },
+              mobile: { type: 'STRING', description: '手機號碼' },
+              fax: { type: 'STRING', description: '傳真號碼' },
+              email: { type: 'STRING', description: '電子郵件地址' },
+              address: { type: 'STRING', description: '完整地址' },
+              website: { type: 'STRING', description: '網站或社群連結' },
+              notes: { type: 'STRING', description: '其他補充資訊（統編、LINE ID 等）' }
+            },
+            propertyOrdering: [
+              'name', 'englishName', 'title', 'company', 'department',
+              'phone', 'mobile', 'fax', 'email', 'address', 'website', 'notes'
+            ]
+          }
+        }
+      };
+
+      try {
+        const result = await fetchWithBackoff(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) {
+          throw new Error('模型未回傳有效內容，請確認名片照片清晰後重試。');
+        }
+
+        const parsed = JSON.parse(text);
+        fieldIds.forEach(id => {
+          fields[id].value = (parsed[id] || '').trim();
+        });
+
+        setStatus('辨識完成！請確認右側欄位內容，可隨時修改、複製或儲存至名片簿。', 'success');
+        showToast('名片辨識成功！');
+      } catch (err) {
+        setStatus(`辨識失敗：${err.message}`, 'error');
+      } finally {
+        loadingOverlay.classList.add('hidden');
+        analyzeBtn.disabled = false;
+      }
+    }
+
+    // 取得目前表單資料
+    function getFormData() {
+      const data = {};
+      fieldIds.forEach(id => {
+        data[id] = fields[id].value.trim();
+      });
+      return data;
+    }
+
+    // 將資料填入表單
+    function fillFormData(data) {
+      fieldIds.forEach(id => {
+        fields[id].value = data[id] || '';
+      });
+    }
+
+    // 匯出 CSV（支援單筆或多筆，含 UTF-8 BOM 以防 Excel 亂碼）
+    function downloadCsv(records, filename) {
+      const headers = ['姓名', '英文姓名', '公司', '部門', '職稱', '電子郵件', '手機', '公司電話', '傳真', '網站', '地址', '備註'];
+      const rows = records.map(r => [
+        r.name, r.englishName, r.company, r.department, r.title,
+        r.email, r.mobile, r.phone, r.fax, r.website, r.address, r.notes
+      ].map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(','));
+
+      const csvContent = '\uFEFF' + headers.join(',') + '\n' + rows.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      triggerDownload(blob, filename);
+    }
+
+    // 匯出 vCard (.vcf) 供手機或電腦通訊錄匯入
+    function downloadVcf(data) {
+      const fullName = [data.name, data.englishName].filter(Boolean).join(' ') || '未命名聯絡人';
+      const lines = [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `FN:${fullName}`,
+        `N:${data.name || ''};${data.englishName || ''};;;`,
+        data.company ? `ORG:${data.company}${data.department ? ';' + data.department : ''}` : '',
+        data.title ? `TITLE:${data.title}` : '',
+        data.mobile ? `TEL;TYPE=CELL:${data.mobile}` : '',
+        data.phone ? `TEL;TYPE=WORK,VOICE:${data.phone}` : '',
+        data.fax ? `TEL;TYPE=WORK,FAX:${data.fax}` : '',
+        data.email ? `EMAIL;TYPE=WORK:${data.email}` : '',
+        data.website ? `URL:${data.website}` : '',
+        data.address ? `ADR;TYPE=WORK:;;${data.address};;;;` : '',
+        data.notes ? `NOTE:${data.notes.replace(/\n/g, '\\n')}` : '',
+        'END:VCARD'
+      ].filter(Boolean);
+
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/vcard;charset=utf-8;' });
+      triggerDownload(blob, `名片_${data.name || '未命名'}.vcf`);
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // 渲染名片簿列表
+    function renderSavedCards() {
+      savedCountBadge.textContent = savedCards.length;
+      savedCardsList.innerHTML = '';
+
+      if (savedCards.length === 0) {
+        savedCardsList.innerHTML = '<div class="col-span-full text-center py-8 text-sm text-slate-400">目前尚未儲存任何名片資料</div>';
+        return;
+      }
+
+      savedCards.forEach((card, index) => {
+        const cardEl = document.createElement('div');
+        cardEl.className = 'rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between gap-3 hover:border-indigo-300 transition';
+        cardEl.innerHTML = `
+          <div class="space-y-1">
+            <div class="flex items-start justify-between gap-2">
+              <div class="font-bold text-slate-900 text-sm">${escapeHtml(card.name || card.englishName || '未命名')}</div>
+              <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(card.savedAt || '')}</span>
+            </div>
+            <div class="text-xs font-medium text-indigo-700">${escapeHtml([card.company, card.title].filter(Boolean).join(' · ') || '無公司／職稱')}</div>
+            <div class="text-xs text-slate-600 pt-1 space-y-0.5">
+              ${card.mobile ? `<div>手機：${escapeHtml(card.mobile)}</div>` : ''}
+              ${card.phone ? `<div>電話：${escapeHtml(card.phone)}</div>` : ''}
+              ${card.email ? `<div class="truncate">信箱：${escapeHtml(card.email)}</div>` : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-2 pt-2 border-t border-slate-200/80">
+            <button type="button" data-load-idx="${index}" class="flex-1 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 text-xs font-semibold text-slate-700 transition">載入編輯</button>
+            <button type="button" data-del-idx="${index}" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-xs font-semibold text-slate-500 transition">刪除</button>
+          </div>
+        `;
+        savedCardsList.appendChild(cardEl);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function persistSavedCards() {
+      try {
+        localStorage.setItem(STORAGE_KEY_CARDS, JSON.stringify(savedCards));
+      } catch (e) {
+        showToast('本機儲存空間已滿，請先匯出並清理舊資料');
+      }
+    }
+
+    // --- 事件監聽綁定 ---
+
+    // 點擊上傳與拖放區
+    dropZone.addEventListener('click', () => fileInput.click());
+    selectFileBtn.addEventListener('click', () => fileInput.click());
+    takePhotoBtn.addEventListener('click', () => cameraInput.click());
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) processImageFile(e.target.files[0]);
+    });
+    cameraInput.addEventListener('change', (e) => {
+      if (e.target.files?.[0]) processImageFile(e.target.files[0]);
+    });
+
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('border-indigo-500', 'bg-indigo-50/60');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/60');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/60');
+      if (e.dataTransfer.files?.[0]) processImageFile(e.dataTransfer.files[0]);
+    });
+
+    // 開始辨識
+    analyzeBtn.addEventListener('click', analyzeBusinessCard);
+
+    // 清除重來
+    clearBtn.addEventListener('click', () => {
+      fileInput.value = '';
+      cameraInput.value = '';
+      currentBase64 = '';
+      previewImg.src = '';
+      previewImg.classList.add('hidden');
+      uploadPlaceholder.classList.remove('hidden');
+      analyzeBtn.disabled = true;
+      fieldIds.forEach(id => (fields[id].value = ''));
+      setStatus('');
+      showToast('已清除畫面與欄位');
+    });
+
+    // 單一欄位快速複製
+    document.querySelectorAll('.copy-field-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-copy');
+        const val = document.getElementById(targetId)?.value.trim();
+        if (!val) {
+          showToast('此欄位目前沒有內容');
+          return;
+        }
+        copyTextToClipboard(val);
+      });
+    });
+
+    // 複製 JSON
+    copyJsonBtn.addEventListener('click', () => {
+      const jsonStr = JSON.stringify(getFormData(), null, 2);
+      copyTextToClipboard(jsonStr);
+    });
+
+    // 匯出單筆 CSV
+    exportCsvBtn.addEventListener('click', () => {
+      const data = getFormData();
+      downloadCsv([data], `名片_${data.name || '未命名'}.csv`);
+      showToast('已匯出 CSV 檔案');
+    });
+
+    // 匯出 vCard
+    exportVcfBtn.addEventListener('click', () => {
+      const data = getFormData();
+      downloadVcf(data);
+      showToast('已匯出 vCard 聯絡人檔案');
+    });
+
+    // 儲存至名片簿
+    saveToBookBtn.addEventListener('click', () => {
+      const data = getFormData();
+      const hasContent = Object.values(data).some(v => v.length > 0);
+      if (!hasContent) {
+        showToast('請先辨識或輸入名片資料再儲存');
+        return;
+      }
+      const now = new Date();
+      data.savedAt = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      savedCards.unshift(data);
+      persistSavedCards();
+      renderSavedCards();
+      cardBookSection.classList.remove('hidden');
+      showToast('已儲存至名片簿');
+    });
+
+    // 名片簿開關與操作
+    toggleBookBtn.addEventListener('click', () => {
+      cardBookSection.classList.toggle('hidden');
+      if (!cardBookSection.classList.contains('hidden')) {
+        cardBookSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    closeBookBtn.addEventListener('click', () => cardBookSection.classList.add('hidden'));
+
+    savedCardsList.addEventListener('click', (e) => {
+      const loadBtn = e.target.closest('[data-load-idx]');
+      const delBtn = e.target.closest('[data-del-idx]');
+      if (loadBtn) {
+        const idx = Number(loadBtn.getAttribute('data-load-idx'));
+        if (savedCards[idx]) {
+          fillFormData(savedCards[idx]);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          showToast('已載入名片資料至編輯區');
+        }
+      } else if (delBtn) {
+        const idx = Number(delBtn.getAttribute('data-del-idx'));
+        savedCards.splice(idx, 1);
+        persistSavedCards();
+        renderSavedCards();
+        showToast('已刪除該筆名片');
+      }
+    });
+
+    exportAllCsvBtn.addEventListener('click', () => {
+      if (savedCards.length === 0) {
+        showToast('名片簿內尚無資料可匯出');
+        return;
+      }
+      downloadCsv(savedCards, `名片簿_共${savedCards.length}筆.csv`);
+      showToast('已匯出全部名片為 CSV');
+    });
+
+    // 設定 Modal 控制
+    openSettingsBtn.addEventListener('click', () => settingsModal.classList.remove('hidden'));
+    closeSettingsBtn.addEventListener('click', () => settingsModal.classList.add('hidden'));
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) settingsModal.classList.add('hidden');
+    });
+    saveSettingsBtn.addEventListener('click', () => {
+      try {
+        localStorage.setItem(STORAGE_KEY_API, customApiKeyInput.value.trim());
+      } catch (e) {}
+      settingsModal.classList.add('hidden');
+      showToast('設定已儲存');
+    });
+
+    // 啟動初始化
+    init();
+  </script>
+</body>
+</html>
